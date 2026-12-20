@@ -41,8 +41,8 @@ export interface Environment {
   updateScript: string
   /** Runs in a terminal each time a sandbox starts (dev servers). */
   startScript: string
-  /** Each task gets a branch of its own; otherwise the agent works on the base branch and pushes straight to it. */
   githubAccess: GithubAccess
+  /** Each task gets a branch of its own; otherwise the agent works on the base branch and pushes straight to it. */
   newBranchPerTask: boolean
   /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update, start } }. */
   repoScripts: Record<string, RepoScripts>

@@ -231,11 +231,11 @@ export interface RepoAccess {
  */
 export const getRepoAccess = async (userId: string, fullName: string, need: 'pull' | 'push' | 'git' | 'gh', policy: GithubAccess = readOnly): Promise<RepoAccess> => {
   if (!REPO_PATTERN.test(fullName)) throw badRequest('invalid_repo', 'Use the owner/name form.')
+  if (need === 'push' && policy.contents !== 'write') throw new HttpError(403, 'github_read_only', 'This environment allows read-only Git access.')
   const token = await userToken(userId)
   const repo = await github(() => githubRequest<GitHubRepo>(`/repos/${fullName}`, token))
 
   const canPush = repo.permissions?.push ?? false
-  if (need === 'push' && policy.contents !== 'write') throw new HttpError(403, 'github_read_only', 'This environment allows read-only Git access.')
   if (need === 'push' && !canPush) {
     throw new HttpError(403, 'github_no_push_access', `You don't have push access to ${repo.full_name}.`)
   }

@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+
 /*
  * Agents are installed from a login shell (exec.ts), mostly with `npm i -g`,
  * and started by the daemon with its own PATH. Neither PATH need hold where
@@ -48,8 +50,8 @@ export const withLoginPath = async () => {
       const [path, prefix] = (await new Response(proc.stdout).text()).split('\n').map((line) => line.trim())
       if ((await proc.exited) !== 0 || !path) return
       if (prefix?.startsWith('/')) npmBin = `${prefix.replace(/\/+$/, '')}/bin`
-      const home = process.env.HOME
-      process.env.PATH = merge(home && `${home}/.lunal/bin`, path, npmBin ?? undefined, process.env.PNPM_HOME, home && `${home}/.local/bin`, process.env.PATH)
+      const home = process.env.HOME || homedir()
+      process.env.PATH = merge(`${home}/.lunal/bin`, path, npmBin ?? undefined, process.env.PNPM_HOME, `${home}/.local/bin`, process.env.PATH)
     } finally {
       clearTimeout(timer)
     }

@@ -3,7 +3,7 @@ import { Prisma, type Environment, type EnvironmentSnapshot } from '../generated
 import { decrypt, encrypt } from '../lib/crypto.js'
 import { badRequest, conflict, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
-import { legacyAccess, type GithubAccess } from '../lib/github-access.js'
+import { githubAccessSchema, legacyAccess, type GithubAccess } from '../lib/github-access.js'
 import { BRANCH_PATTERN, getRepoAccess, type RepoRef } from './github-service.js'
 import { deleteProviderSnapshot } from './sandbox-service.js'
 
@@ -134,8 +134,8 @@ export const toEnvironmentDto = (environment: WithSnapshots) => {
     setupScript: environment.setupScript,
     updateScript: environment.updateScript,
     startScript: environment.startScript,
+    githubAccess: githubAccessSchema.safeParse(environment.githubAccess).data ?? legacyAccess,
     /** Tasks get a branch of their own; otherwise they work on the base branch itself. */
-    githubAccess: environment.githubAccess ?? legacyAccess,
     newBranchPerTask: environment.newBranchPerTask,
     /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update, start } }. */
     repoScripts: environmentRepoScripts(environment),

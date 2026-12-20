@@ -6,7 +6,7 @@ import { prisma } from '../lib/prisma.js'
 import { daemonStatus } from './daemon-gateway.js'
 import { callSandbox } from './daemon-service.js'
 import { quote } from './repo-service.js'
-import { markSetup, setupOf } from './sandbox-setup.js'
+import { markSetup, setupKey, setupOf } from './sandbox-setup.js'
 
 /*
  * Sets git in a sandbox up to log in to GitHub by itself: a credential helper
@@ -29,6 +29,7 @@ const REFRESH_WITHIN_MS = GIT_TOKEN_TTL_MS / 2
 
 /** What the sandbox's helper holds, kept on its row: `<token version>.<expires (ms)>`. */
 const SETUP_KEY = 'gitLogin'
+const GH_WRAPPER_KEY = setupKey(ghWrapper)
 
 const parseSetup = (value: unknown) => {
   const [version, expiresAt] = typeof value === 'string' ? value.split('.').map(Number) : []
@@ -125,7 +126,7 @@ const setUp = async (userId: string, sandboxId: string, apiUrl: string, tries = 
   const row = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { tokenVersion: true, setup: true } })
   if (!row) return
   const there = parseSetup(setupOf(row)[SETUP_KEY])
-  if (setupOf(row).ghWrapper && there && there.version === row.tokenVersion && there.expiresAt - Date.now() > REFRESH_WITHIN_MS) {
+  if (setupOf(row).ghWrapper === GH_WRAPPER_KEY && there && there.version === row.tokenVersion && there.expiresAt - Date.now() > REFRESH_WITHIN_MS) {
     // Current: make sure a refresh is due before it runs out (this server may have restarted since it was written).
     if (!refreshes.has(sandboxId)) scheduleRefresh(userId, sandboxId, there.expiresAt - REFRESH_WITHIN_MS - Date.now() + 60_000)
     return
@@ -144,8 +145,10 @@ const setUp = async (userId: string, sandboxId: string, apiUrl: string, tries = 
     'printf %s "$LUNAL_HELPER" | base64 -d > "$tmp"',
     'chmod 700 "$tmp"',
     `mv -f "$tmp" "${HELPER}"`,
-    'printf %s "$LUNAL_GH" | base64 -d > "$HOME/.lunal/bin/gh"',
-    'chmod 700 "$HOME/.lunal/bin/gh"',
+    'tmp=$(mktemp "$HOME/.lunal/bin/.gh.XXXXXXXX")',
+    'printf %s "$LUNAL_GH" | base64 -d > "$tmp"',
+    'chmod 700 "$tmp"',
+    'mv -f "$tmp" "$HOME/.lunal/bin/gh"',
     // Agent commands often start a login shell that resets the daemon's PATH.
     'for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do',
     '  [ -f "$profile" ] && break',
@@ -160,7 +163,7 @@ const setUp = async (userId: string, sandboxId: string, apiUrl: string, tries = 
   ].join('\n')
   const result = await callSandbox(userId, sandboxId, 'exec', {
     command,
-    env: { LUNAL_GH: Buffer.from(ghWrapper).toString("base64"), LUNAL_HELPER: Buffer.from(helperScript(apiUrl, token)).toString('base64') },
+    env: { LUNAL_GH: Buffer.from(ghWrapper).toString('base64'), LUNAL_HELPER: Buffer.from(helperScript(apiUrl, token)).toString('base64') },
     timeoutMs: 20_000,
   }).catch(() => null)
   if (result?.exitCode !== 0) return scheduleRefresh(userId, sandboxId, RETRY_MS)
@@ -169,6 +172,6 @@ const setUp = async (userId: string, sandboxId: string, apiUrl: string, tries = 
   const now = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { tokenVersion: true } })
   if (!now) return
   if (now.tokenVersion !== row.tokenVersion) return tries > 1 ? setUp(userId, sandboxId, apiUrl, tries - 1) : scheduleRefresh(userId, sandboxId, RETRY_MS)
-  await markSetup(sandboxId, { ghWrapper: true, [SETUP_KEY]: `${row.tokenVersion}.${expiresAt}` })
+  await markSetup(sandboxId, { ghWrapper: GH_WRAPPER_KEY, [SETUP_KEY]: `${row.tokenVersion}.${expiresAt}` })
   scheduleRefresh(userId, sandboxId, expiresAt - REFRESH_WITHIN_MS - Date.now() + 60_000)
 }

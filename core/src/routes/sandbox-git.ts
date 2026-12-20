@@ -23,7 +23,7 @@ sandboxGitRouter.get('/credential', async (req, res) => {
     ? await verifyGitHelperToken(header.slice(7).trim(), (id) => prisma.sandbox.findUnique({ where: { id } }))
     : null
   if (!sandbox) return void res.status(401).type('text/plain').send('')
-  if ( sandbox.status === 'TERMINATED' || sandbox.status === 'ERROR') return void res.status(404).type('text/plain').send('')
+  if (sandbox.status === 'TERMINATED' || sandbox.status === 'ERROR') return void res.status(404).type('text/plain').send('')
 
   const path = String(req.query.path ?? '')
     .replace(/^\/+/, '')
@@ -32,11 +32,18 @@ sandboxGitRouter.get('/credential', async (req, res) => {
   // Only the sandbox's own repos.
   if (!repo) return void res.status(404).type('text/plain').send('')
 
+  const client = req.query.client === 'gh' ? 'gh' : 'git'
   try {
     const policy = await sandboxAccess(sandbox.userId, sandbox.id)
-    const access = await getRepoAccess(sandbox.userId, repo.fullName, req.query.client === 'gh' ? 'gh' : 'git', policy)
+    const access = await getRepoAccess(sandbox.userId, repo.fullName, client, policy)
     res.set('Cache-Control', 'no-store').type('text/plain').send(`username=x-access-token\npassword=${access.token}\n`)
-  } catch {
+  } catch (error) {
+    console.warn('[sandbox-git] credential failed', {
+      sandboxId: sandbox.id,
+      fullName: repo.fullName,
+      client,
+      message: error instanceof Error ? error.message : 'Unknown error',
+    })
     res.status(403).type('text/plain').send('')
   }
 })
