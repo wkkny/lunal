@@ -1,3 +1,4 @@
+import { ghWrapper } from './gh-wrapper.js'
 import { env } from '../config/env.js'
 import type { Sandbox } from '../generated/prisma/client.js'
 import { GIT_TOKEN_TTL_MS, gitHelperToken } from '../lib/crypto.js'
@@ -60,11 +61,13 @@ export const helperScript = (url: string, token: string) =>
     `auth=${quote(`Authorization: Bearer ${token}`)}`,
     // The header goes to curl on stdin (printf is built in), not on its command line, where anything in
     // the sandbox could list it. wget can't take one that way: there it's on the command line while it runs.
+    '[ "$2" != gh ] || url="$url?client=gh"',
     'if command -v curl >/dev/null 2>&1; then',
     '  printf "%s\\n" "$auth" | curl -fsS --max-time 20 -G -H @- --data-urlencode "path=$path" "$url" 2>/dev/null',
     'else',
     '  enc=$(printf "%s" "$path" | sed "s/[^A-Za-z0-9._~/-]/%&/g")',
-    '  wget -qO- --timeout=20 --header="$auth" "$url?path=$enc" 2>/dev/null',
+    '  case "$url" in *client=gh) sep="&" ;; *) sep="?" ;; esac',
+    '  wget -qO- --timeout=20 --header="$auth" "$url${sep}path=$enc" 2>/dev/null',
     'fi',
     'exit 0',
   ].join('\n')
@@ -122,7 +125,7 @@ const setUp = async (userId: string, sandboxId: string, apiUrl: string, tries = 
   const row = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { tokenVersion: true, setup: true } })
   if (!row) return
   const there = parseSetup(setupOf(row)[SETUP_KEY])
-  if (there && there.version === row.tokenVersion && there.expiresAt - Date.now() > REFRESH_WITHIN_MS) {
+  if (setupOf(row).ghWrapper && there && there.version === row.tokenVersion && there.expiresAt - Date.now() > REFRESH_WITHIN_MS) {
     // Current: make sure a refresh is due before it runs out (this server may have restarted since it was written).
     if (!refreshes.has(sandboxId)) scheduleRefresh(userId, sandboxId, there.expiresAt - REFRESH_WITHIN_MS - Date.now() + 60_000)
     return
@@ -141,6 +144,15 @@ const setUp = async (userId: string, sandboxId: string, apiUrl: string, tries = 
     'printf %s "$LUNAL_HELPER" | base64 -d > "$tmp"',
     'chmod 700 "$tmp"',
     `mv -f "$tmp" "${HELPER}"`,
+    'printf %s "$LUNAL_GH" | base64 -d > "$HOME/.lunal/bin/gh"',
+    'chmod 700 "$HOME/.lunal/bin/gh"',
+    // Agent commands often start a login shell that resets the daemon's PATH.
+    'for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do',
+    '  [ -f "$profile" ] && break',
+    'done',
+    'if ! grep -Fq "# Lunal GitHub CLI" "$profile" 2>/dev/null; then',
+    `  printf '\\n%s\\n' 'export PATH="$HOME/.lunal/bin:$PATH" # Lunal GitHub CLI' >> "$profile" || true`,
+    'fi',
     // Only for github.com, with the repo's path, so the token asked for is that repo's.
     'git config --global --replace-all credential.https://github.com.helper ""',
     `git config --global --add credential.https://github.com.helper "${HELPER}"`,
@@ -148,7 +160,7 @@ const setUp = async (userId: string, sandboxId: string, apiUrl: string, tries = 
   ].join('\n')
   const result = await callSandbox(userId, sandboxId, 'exec', {
     command,
-    env: { LUNAL_HELPER: Buffer.from(helperScript(apiUrl, token)).toString('base64') },
+    env: { LUNAL_GH: Buffer.from(ghWrapper).toString("base64"), LUNAL_HELPER: Buffer.from(helperScript(apiUrl, token)).toString('base64') },
     timeoutMs: 20_000,
   }).catch(() => null)
   if (result?.exitCode !== 0) return scheduleRefresh(userId, sandboxId, RETRY_MS)
@@ -157,6 +169,6 @@ const setUp = async (userId: string, sandboxId: string, apiUrl: string, tries = 
   const now = await prisma.sandbox.findUnique({ where: { id: sandboxId }, select: { tokenVersion: true } })
   if (!now) return
   if (now.tokenVersion !== row.tokenVersion) return tries > 1 ? setUp(userId, sandboxId, apiUrl, tries - 1) : scheduleRefresh(userId, sandboxId, RETRY_MS)
-  await markSetup(sandboxId, { [SETUP_KEY]: `${row.tokenVersion}.${expiresAt}` })
+  await markSetup(sandboxId, { ghWrapper: true, [SETUP_KEY]: `${row.tokenVersion}.${expiresAt}` })
   scheduleRefresh(userId, sandboxId, expiresAt - REFRESH_WITHIN_MS - Date.now() + 60_000)
 }

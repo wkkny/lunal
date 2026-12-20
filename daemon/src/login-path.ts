@@ -49,7 +49,7 @@ export const withLoginPath = async () => {
       if ((await proc.exited) !== 0 || !path) return
       if (prefix?.startsWith('/')) npmBin = `${prefix.replace(/\/+$/, '')}/bin`
       const home = process.env.HOME
-      process.env.PATH = merge(path, npmBin ?? undefined, process.env.PNPM_HOME, home && `${home}/.local/bin`, process.env.PATH)
+      process.env.PATH = merge(home && `${home}/.lunal/bin`, path, npmBin ?? undefined, process.env.PNPM_HOME, home && `${home}/.local/bin`, process.env.PATH)
     } finally {
       clearTimeout(timer)
     }

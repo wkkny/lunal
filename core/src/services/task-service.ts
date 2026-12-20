@@ -281,6 +281,7 @@ export const createTask = async (userId: string, input: CreateTaskRequest, user?
         baseBranch: repos[0]!.baseBranch,
         repos: repos as unknown as Prisma.InputJsonValue,
         environmentId: environment?.id ?? null,
+        standaloneRepo: !environment,
         size: input.size ?? null,
         sandboxCredentialId,
         agentCredentialId,

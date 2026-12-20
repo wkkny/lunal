@@ -124,6 +124,7 @@ const BASHRC = [
   'elif [ -r ~/.profile ]; then . ~/.profile',
   'elif [ -r ~/.bashrc ]; then . ~/.bashrc',
   'fi',
+  'export PATH="$HOME/.lunal/bin:$PATH"',
   `__lunal_title() { printf '\\033]0;%s\\007' "$1"; }`,
   '__lunal_at_prompt=',
   // Where core reads what the shell is doing: its folder (at each prompt) and the command running, if any.

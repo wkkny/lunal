@@ -77,6 +77,9 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
   const [setupScript, setSetupScript] = useState(environment?.setupScript ?? '')
   const [updateScript, setUpdateScript] = useState(environment?.updateScript ?? '')
   const [startScript, setStartScript] = useState(environment?.startScript ?? '')
+  const [githubAccess, setGithubAccess] = useState(environment?.githubAccess ?? {
+    contents: 'write' as const, issues: 'off' as const, pull_requests: 'write' as const,
+  })
   const [newBranchPerTask, setNewBranchPerTask] = useState(environment?.newBranchPerTask ?? false)
   // Each repo's own scripts, run in its folder; and which scripts the boxes show ('' the environment's).
   const [repoScripts, setRepoScripts] = useState<Record<string, RepoScripts>>(environment?.repoScripts ?? {})
@@ -253,6 +256,7 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
       setupScript,
       updateScript,
       startScript,
+      githubAccess,
       newBranchPerTask,
       // Only repos still in the environment (their roots and folders).
       repoScripts: Object.fromEntries(
@@ -401,6 +405,35 @@ function EnvironmentForm({ environment }: { environment?: Environment }) {
               ]}
             />
           </SettingRow>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        title="GitHub access"
+        description="Applies to all repositories in this environment. The GitHub App must have the selected permissions. Existing tokens can remain valid for up to an hour. Personal tokens are independent."
+      >
+        <div className={rowsClass}>
+          {(['contents', 'issues', 'pull_requests'] as const).map((key) => {
+            const title = { contents: 'Repository contents', issues: 'Issues', pull_requests: 'Pull requests' }[key]
+            return (
+              <SettingRow key={key} title={title}>
+                <Segmented<'off' | 'read' | 'write'>
+                  label={title}
+                  size="sm"
+                  value={githubAccess[key]}
+                  onChange={(value) => {
+                    if (key === 'contents' && value === 'off') return
+                    setGithubAccess({ ...githubAccess, [key]: value })
+                  }}
+                  options={[
+                    ...(key === 'contents' ? [] : [{ value: 'off' as const, label: 'Off' }]),
+                    { value: 'read', label: 'Read' },
+                    { value: 'write', label: 'Read & write' },
+                  ]}
+                />
+              </SettingRow>
+            )
+          })}
         </div>
       </SettingsSection>
 

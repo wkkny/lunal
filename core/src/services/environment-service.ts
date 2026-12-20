@@ -3,6 +3,7 @@ import { Prisma, type Environment, type EnvironmentSnapshot } from '../generated
 import { decrypt, encrypt } from '../lib/crypto.js'
 import { badRequest, conflict, notFoundError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
+import { legacyAccess, type GithubAccess } from '../lib/github-access.js'
 import { BRANCH_PATTERN, getRepoAccess, type RepoRef } from './github-service.js'
 import { deleteProviderSnapshot } from './sandbox-service.js'
 
@@ -134,6 +135,7 @@ export const toEnvironmentDto = (environment: WithSnapshots) => {
     updateScript: environment.updateScript,
     startScript: environment.startScript,
     /** Tasks get a branch of their own; otherwise they work on the base branch itself. */
+    githubAccess: environment.githubAccess ?? legacyAccess,
     newBranchPerTask: environment.newBranchPerTask,
     /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update, start } }. */
     repoScripts: environmentRepoScripts(environment),
@@ -172,6 +174,7 @@ export interface EnvironmentInput {
   setupScript?: string
   updateScript?: string
   startScript?: string
+  githubAccess?: GithubAccess
   newBranchPerTask?: boolean
   /** Replaces the env vars. A null value keeps that variable's saved value. */
   envVars?: Record<string, string | null>
@@ -253,6 +256,7 @@ export const createEnvironment = async (userId: string, input: EnvironmentInput 
         setupScript: input.setupScript ?? '',
         updateScript: input.updateScript ?? '',
         startScript: input.startScript ?? '',
+        githubAccess: input.githubAccess ?? legacyAccess,
         newBranchPerTask: input.newBranchPerTask ?? false,
         repoScripts: cleanRepoScripts(repos, input.repoScripts ?? {}),
         envVars: encodeVars(userId, input.envVars ?? {}, {}),
@@ -278,6 +282,7 @@ export const updateEnvironment = async (userId: string, id: string, input: Envir
         ...(input.setupScript !== undefined && { setupScript: input.setupScript }),
         ...(input.updateScript !== undefined && { updateScript: input.updateScript }),
         ...(input.startScript !== undefined && { startScript: input.startScript }),
+        ...(input.githubAccess && { githubAccess: input.githubAccess }),
         ...(input.newBranchPerTask !== undefined && { newBranchPerTask: input.newBranchPerTask }),
         ...((input.repoScripts !== undefined || repos) && {
           repoScripts: cleanRepoScripts(repos ?? environmentRepos(environment), input.repoScripts ?? environmentRepoScripts(environment)),

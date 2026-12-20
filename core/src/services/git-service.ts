@@ -4,7 +4,7 @@ import { badRequest, conflict, HttpError } from '../lib/http-error.js'
 import { prisma } from '../lib/prisma.js'
 import { taskSandbox } from './task-service.js'
 import { callSandbox } from './daemon-service.js'
-import { getRepoAccess } from './github-service.js'
+import { getRepoAccess, sandboxAccess } from './github-service.js'
 import { authEnv, quote, sandboxRepos, tail, type SandboxRepo } from './repo-service.js'
 
 /*
@@ -274,7 +274,7 @@ export const runGit = async (userId: string, taskId: string, input: { repo: stri
   const repo = findRepo(repos, input.repo)
   const { lines, env = {}, remote } = script(input.operation)
   if (remote) {
-    const access = await getRepoAccess(userId, repo.fullName, remote)
+    const access = await getRepoAccess(userId, repo.fullName, remote, await sandboxAccess(userId, sandboxId))
     // GitHub auth as an HTTP header for this run only (git's GIT_CONFIG_* variables).
     Object.assign(env, {
       GIT_CONFIG_COUNT: '1',

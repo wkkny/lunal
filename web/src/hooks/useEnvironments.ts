@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
 
+type AccessLevel = 'off' | 'read' | 'write'
+type GithubAccess = { contents: 'read' | 'write'; issues: AccessLevel; pull_requests: AccessLevel }
+
 export type SnapshotStatus = 'BUILDING' | 'READY' | 'FAILED'
 
 /** The environment's saved machine for one sandbox key. */
@@ -39,6 +42,7 @@ export interface Environment {
   /** Runs in a terminal each time a sandbox starts (dev servers). */
   startScript: string
   /** Each task gets a branch of its own; otherwise the agent works on the base branch and pushes straight to it. */
+  githubAccess: GithubAccess
   newBranchPerTask: boolean
   /** Each repo's own scripts, run in its folder: { "owner/name": { setup, update, start } }. */
   repoScripts: Record<string, RepoScripts>
@@ -57,6 +61,7 @@ export interface EnvironmentInput {
   setupScript?: string
   updateScript?: string
   startScript?: string
+  githubAccess?: GithubAccess
   newBranchPerTask?: boolean
   /** Replaces each repo's own scripts. */
   repoScripts?: Record<string, RepoScripts>

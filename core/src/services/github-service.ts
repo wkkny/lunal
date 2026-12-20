@@ -1,3 +1,4 @@
+import { githubAccessSchema, legacyAccess, readOnly, tokenPermissions, type GithubAccess } from '../lib/github-access.js'
 import type { GitHubConnection } from '../generated/prisma/client.js'
 import { decrypt, encrypt, signState, verifyState } from '../lib/crypto.js'
 import {
@@ -228,18 +229,19 @@ export interface RepoAccess {
  * they and the app can reach), then mints a repo-scoped installation token.
  * Org members never get more than their own GitHub permissions.
  */
-export const getRepoAccess = async (userId: string, fullName: string, need: 'pull' | 'push'): Promise<RepoAccess> => {
+export const getRepoAccess = async (userId: string, fullName: string, need: 'pull' | 'push' | 'git' | 'gh', policy: GithubAccess = readOnly): Promise<RepoAccess> => {
   if (!REPO_PATTERN.test(fullName)) throw badRequest('invalid_repo', 'Use the owner/name form.')
   const token = await userToken(userId)
   const repo = await github(() => githubRequest<GitHubRepo>(`/repos/${fullName}`, token))
 
   const canPush = repo.permissions?.push ?? false
+  if (need === 'push' && policy.contents !== 'write') throw new HttpError(403, 'github_read_only', 'This environment allows read-only Git access.')
   if (need === 'push' && !canPush) {
     throw new HttpError(403, 'github_no_push_access', `You don't have push access to ${repo.full_name}.`)
   }
 
   const installationId = await github(() => getRepoInstallationId(repo.owner.login, repo.name))
-  const repoToken = await github(() => createRepoToken(installationId, repo.name, canPush ? 'write' : 'read'))
+  const repoToken = await github(() => createRepoToken(installationId, repo.name, tokenPermissions(policy, canPush, need)))
 
   const connection = (await getConnection(userId))!
   return {
@@ -277,4 +279,25 @@ export const listBranches = async (userId: string, fullName: string) => {
     defaultBranch: access.defaultBranch,
     branches: [access.defaultBranch, ...names.filter((name) => name !== access.defaultBranch).sort((a, b) => a.localeCompare(b))],
   }
+}
+
+/** Resolve on every issuance so running sandboxes pick up edits. */
+export async function sandboxAccess(userId: string, sandboxId: string) {
+  const tasks = await prisma.task.findMany({
+    where: { userId, sandboxId },
+    select: { standaloneRepo: true, environment: { select: { githubAccess: true } } },
+  })
+  if (!tasks.length) throw new HttpError(403, 'github_detached', 'No active task for this sandbox.')
+  const policies = tasks.map(({ environment, standaloneRepo }) =>
+    environment ? githubAccessSchema.parse(environment.githubAccess ?? legacyAccess) : standaloneRepo ? legacyAccess : readOnly,
+  )
+  // A shared sandbox can only have permissions common to all attached tasks.
+  const result = { ...policies[0]! }
+  for (const policy of policies) {
+    if (policy.contents === 'read') result.contents = 'read'
+    for (const key of ['issues', 'pull_requests'] as const) {
+      if (policy[key] === 'off' || result[key] === 'write') result[key] = policy[key]
+    }
+  }
+  return result
 }

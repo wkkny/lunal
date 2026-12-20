@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { verifyGitHelperToken } from '../lib/crypto.js'
 import { prisma } from '../lib/prisma.js'
-import { getRepoAccess } from '../services/github-service.js'
+import { getRepoAccess, sandboxAccess } from '../services/github-service.js'
 import { sandboxRepos } from '../services/repo-service.js'
 
 /*
@@ -33,8 +33,8 @@ sandboxGitRouter.get('/credential', async (req, res) => {
   if (!repo) return void res.status(404).type('text/plain').send('')
 
   try {
-    // Push access where the user has it; else reading still works.
-    const access = await getRepoAccess(sandbox.userId, repo.fullName, 'push').catch(() => getRepoAccess(sandbox.userId, repo.fullName, 'pull'))
+    const policy = await sandboxAccess(sandbox.userId, sandbox.id)
+    const access = await getRepoAccess(sandbox.userId, repo.fullName, req.query.client === 'gh' ? 'gh' : 'git', policy)
     res.set('Cache-Control', 'no-store').type('text/plain').send(`username=x-access-token\npassword=${access.token}\n`)
   } catch {
     res.status(403).type('text/plain').send('')

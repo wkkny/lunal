@@ -81,14 +81,13 @@ export const getRepoInstallationId = async (owner: string, repo: string) =>
  * Installation token scoped to one repository, valid for an hour. Used for
  * git and PR calls; never stored.
  */
-export const createRepoToken = async (installationId: number, repo: string, access: 'read' | 'write') =>
+export const createRepoToken = async (installationId: number, repo: string, permissions: Record<string, 'read' | 'write'>) =>
   (
     await githubRequest<{ token: string }>(`/app/installations/${installationId}/access_tokens`, appJwt(), {
       method: 'POST',
       body: {
         repositories: [repo],
-        permissions:
-          access === 'write' ? { contents: 'write', pull_requests: 'write' } : { contents: 'read' },
+        permissions,
       },
     })
   ).token

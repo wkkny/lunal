@@ -1,3 +1,4 @@
+import { githubAccessSchema } from '../lib/github-access.js'
 import { Router } from 'express'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/auth.js'
@@ -36,6 +37,7 @@ const fields = {
   setupScript: script,
   updateScript: script,
   startScript: script,
+  githubAccess: githubAccessSchema,
   newBranchPerTask: z.boolean(),
   /** Each repo's own scripts: "owner/name" at its root, "owner/name#core" in that folder. */
   repoScripts: z.record(
@@ -67,6 +69,7 @@ environmentsRouter.post('/', async (req, res) => {
       setupScript: fields.setupScript.optional(),
       updateScript: fields.updateScript.optional(),
       startScript: fields.startScript.optional(),
+      githubAccess: fields.githubAccess.optional(),
       newBranchPerTask: fields.newBranchPerTask.optional(),
       repoScripts: fields.repoScripts.optional(),
       envVars: fields.envVars.optional(),
@@ -98,6 +101,7 @@ environmentsRouter.patch('/:id', async (req, res) => {
       setupScript: fields.setupScript.optional(),
       updateScript: fields.updateScript.optional(),
       startScript: fields.startScript.optional(),
+      githubAccess: fields.githubAccess.optional(),
       newBranchPerTask: fields.newBranchPerTask.optional(),
       repoScripts: fields.repoScripts.optional(),
       envVars: fields.envVars.optional(),

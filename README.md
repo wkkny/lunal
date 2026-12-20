@@ -117,6 +117,14 @@ The quickest way in is the hosted app at **[app.lunal.cloud](https://app.lunal.c
 4. **Sign in your agents.** Paste an API key, or use your subscription with `lunal-cli` (below).
 5. **Create an environment** with your repos and their setup scripts, then **start a task**.
 
+### GitHub access
+
+In the environment editor, choose access to repository contents, issues and pull requests. Contents and pull requests default to read and write where you can push. Issues start off. To list issues, enable **Issues → Read** and make sure the GitHub App installation has approved that permission.
+
+Run `gh issue list` or `gh pr list` inside a checkout, or use `-R owner/repo` to select another attached repository. Lunal requests a fresh single-repository token for each command. The standard image includes GitHub CLI. Install it in your setup script if your provider image lacks it.
+
+Changes apply to newly issued credentials. Existing tokens may work for up to an hour. These controls limit the permissions Lunal requests from GitHub. GitHub permissions can overlap, and personal credentials such as `GH_TOKEN` or `GITHUB_TOKEN` have their own access.
+
 ### `lunal-cli`
 
 [`lunal-cli`](https://www.npmjs.com/package/lunal-cli) signs a coding agent in with your own plan and prints a login for you to paste into Lunal:

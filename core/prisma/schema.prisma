@@ -250,6 +250,7 @@ model Task {
   effort              String?
   /// Where the task runs: repo, setup script, env vars. Null for tasks made before environments.
   environmentId       String?
+  standaloneRepo      Boolean @default(false)
   environment         Environment? @relation(fields: [environmentId], references: [id], onDelete: SetNull)
   /// Machine size new sandboxes start with (xsmall … xlarge, see MACHINE_SIZES). Null = the provider's default.
   size                String?
@@ -376,6 +377,7 @@ model Environment {
   repoScripts  Json?
   /// Env vars set in every sandbox for this environment: encrypted JSON object.
   envVars      String?
+  githubAccess Json?
   /// Env vars for one repo each, written to a .env file in its folder: encrypted JSON
   /// object of { "owner/name": { NAME: value } }.
   repoEnvVars  String?
